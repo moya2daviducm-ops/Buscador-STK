@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Buscador de destinatarios</title>
+<meta name="claude:search" content="Buscador para celular que encuentra envíos por nombre del destinatario, RUT u orden, con estado del envío, comuna, sucursal, tipo de entrega, teléfono y fecha de entrega. Filtros por estado, comuna y rango de fechas. Se carga un Excel o CSV y los datos quedan solo en el teléfono. Pantalla de ingreso con RUT y contraseña de demostración y registro de ingresos. Diseño blanco y verde con resultados como etiquetas de envío.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: de trabajo, rápida, para usar con una mano en terreno
+   IDEA: cada resultado es una etiqueta de envío con su estado
+   PICTURE: buscador + filtros + etiquetas son la imagen
+   COLOUR and TYPE: blanco y verde, tinta oscura; Inter
+   LAYOUT: una columna; cabecera verde fija; etiquetas debajo */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b1410);--ink:light-dark(#14191a,#e6efe9);--mut:light-dark(#5a6662,#9db0a6);--line:light-dark(#dbe5df,#22342b);--acc:light-dark(#00873e,#3ccf7a);--grn:light-dark(#00873e,#0f4d2c);--card:light-dark(#f4f9f6,#11201a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}
+button,input,textarea,select{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-weight:600}
+button.pri{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#0b1410)}
+button:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#login{position:fixed;inset:0;z-index:50;background:var(--grn);display:grid;place-items:center;padding:16px;overflow:auto}
+#login[hidden]{display:none}
+.lg{background:var(--bg);color:var(--ink);width:min(380px,100%);border-radius:16px;padding:24px 20px;box-shadow:0 10px 40px rgb(0 0 0/.25)}
+.lg h2{margin:0 0 2px;font-size:22px;color:var(--acc)}
+.lg p{margin:0 0 16px;font-size:13px;color:var(--mut)}
+.lg label{display:grid;gap:4px;font-size:14px;font-weight:600;margin-bottom:12px}
+.lg input{min-height:48px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--card)}
+.lg button{width:100%;margin-top:4px}
+#lerr{color:#c62828;font-size:14px;min-height:20px;margin-top:8px}
+#login{transition:opacity .35s ease}
+#login.bye{opacity:0;pointer-events:none}
+.lg{animation:pop .5s cubic-bezier(.2,.8,.2,1) both}
+.lg.shake{animation:shake .4s}
+@keyframes pop{from{opacity:0;transform:translateY(24px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes shake{0%,100%{transform:none}20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+button{transition:transform .12s ease,background-color .2s,color .2s,box-shadow .2s}
+button:active{transform:scale(.96)}
+.lab{animation:rise .3s ease both;animation-delay:calc(var(--i,0)*35ms);transition:box-shadow .2s,transform .2s}
+.lab:hover{box-shadow:0 4px 14px rgb(0 0 0/.1);transform:translateY(-1px)}
+#q{transition:box-shadow .2s}#q:focus{box-shadow:0 0 0 4px rgb(255 255 255/.35)}
+.note{font-size:12px;color:var(--mut);margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
+</style>
+<section id="login"><div class="lg" id="lf">
+  <h2>Buscador de destinatarios</h2>
+  <p>Propuesta de herramienta para Starken · David Alejandro Moya</p>
+  <label>RUT<input id="lr" inputmode="text" placeholder="11.111.111-1" enterkeyhint="next"></label>
+  <label>Contraseña<input id="lp" type="password" enterkeyhint="go"></label>
+  <button class="pri" type="button" id="lb">Ingresar</button>
+  <div id="lerr"></div>
+  <div class="note">Modo demostración: usuario de prueba RUT 11.111.111-1, contraseña 1234. Este ingreso no protege los datos; la versión real necesita un servidor.</div>
+</div></section>
+<style>
+header{position:sticky;top:0;z-index:5;background:var(--grn);color:#fff;padding:14px 0 14px;box-shadow:0 2px 10px rgb(0 0 0/.15)}
+h1{font-size:22px;line-height:1.1;margin:0;font-weight:700}
+.by{font-size:13px;opacity:.9;margin:2px 0 10px}
+#q{width:100%;min-height:52px;padding:0 14px;border:0;border-radius:12px;background:#fff;color:#14191a;font-size:18px}
+#info{font-size:14px;margin-top:8px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;opacity:.95}
+</style>
+<header><div class="wrap">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h1>Buscador de destinatarios</h1><button type="button" id="out" style="min-height:36px;font-size:13px;padding:0 12px;background:transparent;color:#fff;border-color:rgb(255 255 255/.6)">Salir</button></div>
+  <p class="by"><span id="who"></span> · Propuesta para Starken · David Alejandro Moya</p>
+  <input id="q" type="search" placeholder="Nombre, RUT, orden o teléfono" autocomplete="off" enterkeyhint="search">
+  <div id="info"><span id="cnt"></span><span id="src"></span></div>
+</div></header>
+
+<style>
+.flt{padding:12px 0 0}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
+.chip{flex:none;border-color:var(--acc);color:var(--acc);min-height:38px;padding:0 14px;border-radius:999px;font-size:14px;font-weight:600}
+.chip[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#0b1410)}
+.dates{display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-top:8px}
+.dates label{font-size:13px;color:var(--mut);display:grid;gap:2px}
+.dates select{min-height:44px;min-width:170px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--card)}
+.dates input{min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--card)}
+.dates button{font-size:14px}
+</style>
+<section class="wrap flt">
+  <div class="chips" id="chips"></div>
+  <div class="dates">
+    <label id="cml">Comuna / ciudad<select id="cm"></select></label>
+    <label>Entregado desde<input type="date" id="d1"></label>
+    <label>hasta<input type="date" id="d2"></label>
+    <button type="button" id="dx">Limpiar filtros</button>
+  </div>
+</section>
+
+<style>
+body{background:light-dark(#eef6f1,#0b1410)}
+#res{list-style:none;margin:14px 0;padding:0;display:grid;gap:10px}
+.lab{background:var(--bg)!important;box-shadow:0 1px 4px rgb(0 0 0/.06);border:1px solid var(--line);border-left:6px solid var(--st,var(--acc));border-radius:10px;background:var(--card);padding:12px 14px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px}
+.lab>*{grid-column:1}
+.lab>.cp{grid-row:1/span 2;grid-column:2;align-self:start;min-height:40px;font-size:14px;padding:0 12px}
+.top{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--mut);font-variant-numeric:tabular-nums}
+.top b{color:var(--ink);font-size:17px;letter-spacing:.02em}
+.st{font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;background:var(--st);color:#fff;white-space:nowrap}
+.nom{font-weight:600;font-size:17px}
+.sm{font-size:14px;color:var(--mut)}
+.sm a{color:var(--acc);font-weight:600;text-decoration:none;white-space:nowrap}
+.fe{font-size:14px;font-weight:600;color:var(--acc);white-space:nowrap}
+mark{background:light-dark(#c9ecd6,#1d4a33);color:inherit;border-radius:3px}
+.empty{color:var(--mut);padding:20px 0;text-align:center}
+.demo{font-size:13px;color:var(--mut);margin:10px 0 0}
+</style>
+<main class="wrap"><p class="demo" id="demo">Datos de ejemplo inventados. Carga tu Excel más abajo.</p><ul id="res"></ul><p id="more" class="empty" hidden></p></main>
+
+<style>
+.load{border-top:1px solid var(--line);margin-top:20px;padding:18px 0 28px}
+.load h2{font-size:18px;margin:0 0 6px}
+.load p{margin:0 0 12px;color:var(--mut);font-size:15px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+textarea{width:100%;min-height:110px;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--card);font-size:14px}
+#msg{font-size:14px;color:var(--acc);min-height:20px;margin-top:8px}
+#conf{display:none;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
+footer{font-size:13px;color:var(--mut);padding:0 0 30px}
+</style>
+<section class="wrap load" id="adm">
+  <h2>Cargar datos</h2>
+  <p>Sube tu Excel (.xlsx, .xls) o CSV. Columnas reconocidas: ORDEN, DESTINATARIO, RUT, TELEFONO, DESTINO, COMUNA, SUCURSAL, TIPO ENTREGA, ESTADO y FECHA ENTREGA (solo ORDEN y DESTINATARIO son necesarias). Los datos quedan guardados solo en este teléfono o navegador; no se suben a ningún servidor.</p>
+  <div class="row">
+    <button class="pri" id="pick" type="button">Elegir archivo</button>
+    <input id="file" type="file" accept=".xlsx,.xls,.csv,.txt" hidden>
+    <button id="clear" type="button">Borrar datos</button>
+  </div>
+  <div id="conf"><span>¿Borrar todos los datos de este teléfono?</span><button id="yes" class="pri" type="button">Sí, borrar</button><button id="no" type="button">Cancelar</button></div>
+  <p style="margin-top:14px">O pega filas copiadas desde Excel (con la fila de títulos):</p>
+  <textarea id="paste" placeholder="ORDEN	DESTINATARIO	RUT	DESTINO	ESTADO"></textarea>
+  <div class="row" style="margin-top:8px"><button id="usep" type="button">Usar lo pegado</button></div>
+  <div id="msg"></div>
+  <h2 style="margin-top:22px">Registro de ingresos</h2>
+  <p>Demostración: muestra solo los ingresos hechos en este teléfono. En la versión con servidor se verían los de todos los usuarios.</p>
+  <ul id="log" style="margin:0;padding-left:18px;font-size:14px;color:var(--mut)"></ul>
+</section>
+<footer class="wrap">Propuesta de herramienta para Starken · David Alejandro Moya</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const KEY='buscador-dest-v1';
+const DEMO={src:'Ejemplo',cols:['ORDEN','DESTINATARIO','RUT','TELEFONO','DESTINO','COMUNA','SUCURSAL','TIPO ENTREGA','ESTADO','FECHA ENTREGA'],rows:[
+['100000001','JUAN PEREZ SOTO','12.345.678-5','+56 9 6123 4501','AV LOS ALAMOS 1234 0','TEMUCO','TEMUCO CENTRO','DOMICILIO','ENTREGADO','02-12-2026'],
+['100000002','MARIA GONZALEZ MUNOZ','15.872.104-K','+56 9 7345 2210','PSJE LAS ROSAS 56','PUERTO MONTT','PUERTO MONTT','RETIRO EN SUCURSAL','EN SUCURSAL',''],
+['100000003','PEDRO ROJAS DIAZ','','+56 9 5021 8834','CAMINO EL BOSQUE KM 3 0','VILLARRICA','VILLARRICA','DOMICILIO','EN REPARTO',''],
+['100000004','CAMILA FERNANDEZ LOPEZ','19.204.337-2','','CALLE ARAUCO 789 DEPTO 12','CONCEPCION','CONCEPCION','DOMICILIO','DEVUELTO',''],
+['100000005','JOSE MUNOZ PEREZ','9.876.543-3','+56 9 8890 1176','AV CENTRAL 410 0','LOS ANGELES','LOS ANGELES','DOMICILIO','ENTREGADO','09-12-2026'],
+['100000006','ANA TORRES VEGA','17.456.002-8','+56 9 6655 4433','LOS AROMOS 221','OSORNO','OSORNO','RETIRO EN SUCURSAL','ENTREGADO','10-12-2026']]};
+let D=DEMO,idx=[],ci={},est='',dates=[];
+const USERS=[{rut:'111111111',pass:'1234',nombre:'Usuario de prueba',rol:'admin'}];
+const LOGK='buscador-log-v1',SK='buscador-ses-v1';
+const cleanRut=s=>String(s||'').toUpperCase().replace(/[^0-9K]/g,'');
+const fmtRut=r=>r.length<2?r:r.slice(0,-1).replace(/\B(?=(\d{3})+(?!\d))/g,'.')+'-'+r.slice(-1);
+function getLog(){try{return JSON.parse(localStorage.getItem(LOGK)||'[]')}catch(e){return[]}}
+function addLog(rut,ok){const l=getLog();l.unshift({rut,ok,t:new Date().toLocaleString('es-CL')});try{localStorage.setItem(LOGK,JSON.stringify(l.slice(0,200)))}catch(e){}}
+function showLog(){$('#log').innerHTML=getLog().slice(0,30).map(x=>`<li>${esc(x.t)} · RUT ${esc(fmtRut(x.rut))} · ${x.ok?'ingreso correcto':'<b style="color:#c62828">intento fallido</b>'}</li>`).join('')||'<li>Sin ingresos registrados.</li>'}
+function enter(u,anim){const L=$('#login');if(anim){L.classList.add('bye');setTimeout(()=>{L.hidden=true;L.classList.remove('bye')},350)}else L.hidden=true;$('#who').textContent=`${u.nombre} (${u.rol==='admin'?'administrador':'consulta'})`;$('#adm').hidden=u.rol!=='admin';showLog()}
+function doLogin(){const r=cleanRut($('#lr').value),u=USERS.find(x=>x.rut===r&&x.pass===$('#lp').value);
+  addLog(r,!!u);
+  if(!u){$('#lerr').textContent='RUT o contraseña incorrectos.';const c=$('.lg');c.classList.remove('shake');void c.offsetWidth;c.classList.add('shake');return}
+  $('#lerr').textContent='';$('#lp').value='';try{sessionStorage.setItem(SK,r)}catch(e){}enter(u,true);run()}
+$('#lb').onclick=doLogin;
+$('#lp').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();doLogin()}};
+$('#lr').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('#lp').focus()}};
+$('#out').onclick=()=>{try{sessionStorage.removeItem(SK)}catch(e){}$('#lr').value='';$('#login').hidden=false;$('#lr').focus()};
+try{const r=sessionStorage.getItem(SK),u=USERS.find(x=>x.rut===r);if(u)enter(u)}catch(e){}
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm=s=>String(s??'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase();
+const colIdx=(re,def=-1)=>{const i=D.cols.findIndex(c=>re.test(norm(c)));return i<0?def:i};
+const val=(r,k)=>k>-1?String(r[k]??''):'';
+const stColor=s=>{s=norm(s);return /ENTREG/.test(s)?'#00873e':/REPARTO|RUTA|TRANSITO/.test(s)?'#1f6fd1':/SUCURSAL|BODEGA|RETIRO/.test(s)?'#c27a00':/DEVUEL|RECHAZ|SINIESTR|FALLID/.test(s)?'#c62828':'#6b7671'};
+function pd(s){s=String(s||'').trim();let m=s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/);
+  if(m){let y=+m[3];if(y<100)y+=2000;return y*10000+(+m[2])*100+(+m[1])}
+  m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);return m?(+m[1])*10000+(+m[2])*100+(+m[3]):0}
+function build(){
+  ci={o:colIdx(/ORDEN|\bOT\b|PEDIDO|NRO|NUM/,0),n:colIdx(/DESTINATARIO|NOMBRE|CLIENTE/,1),d:colIdx(/DESTINO|DIRECC/),r:colIdx(/\bRUT\b|R\.U\.T/),t:colIdx(/TELEF|FONO|CELULAR/),c:colIdx(/COMUNA|CIUDAD/),s:colIdx(/SUCURSAL|AGENCIA/),y:colIdx(/TIPO/),e:colIdx(/ESTADO/),f:colIdx(/FECHA/)};
+  idx=D.rows.map(r=>{const s=norm(r.join(' '));return s+' '+s.replace(/[.\-\s+]/g,'')});
+  dates=D.rows.map(r=>pd(val(r,ci.f)));
+  $('#src').textContent=D.src==='Ejemplo'?'':D.src;$('#demo').hidden=D.src!=='Ejemplo';
+  const ests=[...new Set(D.rows.map(r=>val(r,ci.e).trim()).filter(Boolean))].sort();
+  if(!ests.includes(est))est='';
+  const cms=[...new Set(D.rows.map(r=>val(r,ci.c).trim()).filter(Boolean))].sort((x,y)=>x.localeCompare(y,'es'));
+  const prev=$('#cm').value;$('#cml').hidden=ci.c<0;
+  $('#cm').innerHTML='<option value="">Todas</option>'+cms.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('');
+  $('#cm').value=cms.includes(prev)?prev:'';
+  $('#chips').innerHTML=ci.e<0?'':['',...ests].map(e=>`<button type="button" class="chip" data-e="${esc(e)}" aria-pressed="${e===est}">${e?esc(e.charAt(0)+e.slice(1).toLowerCase()):'Todos'}</button>`).join('');
+  run();
+}
+function hl(text,words){
+  const raw=String(text??'');if(!words.length)return esc(raw);
+  const n=norm(raw),mk=new Array(raw.length).fill(false);
+  for(const w of words){let p=n.indexOf(w);while(p>-1){for(let k=p;k<p+w.length&&k<raw.length;k++)mk[k]=true;p=n.indexOf(w,p+w.length)}}
+  let out='',on=false;
+  for(let k=0;k<raw.length;k++){if(mk[k]!==on){out+=mk[k]?'<mark>':'</mark>';on=mk[k]}out+=esc(raw[k])}
+  return out+(on?'</mark>':'');
+}
+function run(){
+  const words=norm($('#q').value).trim().split(/\s+/).filter(Boolean);
+  const cm=$('#cm').value,a=$('#d1').value?pd($('#d1').value):0,b=$('#d2').value?pd($('#d2').value):0;
+  const hits=[];
+  for(let i=0;i<idx.length;i++){
+    if(!words.every(w=>idx[i].includes(w)))continue;
+    if(est&&val(D.rows[i],ci.e).trim()!==est)continue;
+    if(cm&&val(D.rows[i],ci.c).trim()!==cm)continue;
+    if((a||b)&&(!dates[i]||(a&&dates[i]<a)||(b&&dates[i]>b)))continue;
+    hits.push(i)}
+  const filt=words.length||est||cm||a||b;
+  $('#cnt').textContent=filt?`${hits.length} resultado${hits.length===1?'':'s'} de ${D.rows.length}`:`${D.rows.length} registros cargados`;
+  if(!hits.length){$('#res').innerHTML='';$('#more').hidden=false;$('#more').textContent='Sin resultados. Prueba con solo un apellido o quita algún filtro.';return}
+  $('#more').hidden=hits.length<=60;$('#more').textContent=`Mostrando 60 de ${hits.length}. Escribe más para afinar.`;
+  const used=new Set(Object.values(ci));
+  let n=0;$('#res').innerHTML=hits.slice(0,60).map(i=>{const r=D.rows[i],e=val(r,ci.e),tel=val(r,ci.t),f=val(r,ci.f);
+    const lugar=[val(r,ci.c),val(r,ci.s)&&val(r,ci.s)!==val(r,ci.c)?'Suc. '+val(r,ci.s):'',val(r,ci.y)].filter(Boolean).map(v=>hl(v,words)).join(' · ');
+    const extra=r.map((v,k)=>used.has(k)||v===''?'':`${esc(D.cols[k])}: ${hl(v,words)}`).filter(Boolean).join(' · ');
+    return `<li class="lab" style="--st:${stColor(e)};--i:${Math.min(n++,10)}">
+<div class="top">Orden <b>${hl(r[ci.o],words)}</b>${e?`<span class="st">${esc(e)}</span>`:''}</div>
+<button type="button" class="cp" data-i="${i}">Copiar</button>
+<div class="nom">${hl(r[ci.n],words)}</div>
+${val(r,ci.r)?`<div class="sm">RUT ${hl(val(r,ci.r),words)}</div>`:''}
+${tel?`<div class="sm">Tel. ${hl(tel,words)} · <a href="tel:${esc(tel.replace(/[^\d+]/g,''))}">Llamar</a></div>`:''}
+${ci.d>-1?`<div class="sm">${hl(val(r,ci.d),words)}</div>`:''}
+${lugar?`<div class="sm">${lugar}</div>`:''}
+${ci.f>-1?(f?`<div class="fe">Entregado el ${esc(f)}</div>`:`<div class="sm">Sin fecha de entrega</div>`):''}
+${extra?`<div class="sm">${extra}</div>`:''}</li>`}).join('');
+}
+function setData(cols,rows,src){
+  rows=rows.filter(r=>r.some(v=>String(v).trim()!=='')).map(r=>cols.map((_,k)=>String(r[k]??'').trim()));
+  if(!rows.length){msg('No encontré filas con datos.');return}
+  D={src,cols:cols.map(c=>String(c).trim()),rows};
+  try{localStorage.setItem(KEY,JSON.stringify(D));msg(`Listo: ${rows.length} registros guardados en este teléfono.`)}
+  catch(e){msg(`Cargados ${rows.length} registros, pero son demasiados para guardarlos: tendrás que cargarlos de nuevo al volver.`)}
+  build();window.scrollTo({top:0,behavior:'smooth'});
+}
+function msg(t){$('#msg').textContent=t}
+function fromAOA(aoa,src){
+  const h=aoa.findIndex(r=>r.some(v=>/DESTINATARIO|ORDEN|NOMBRE/.test(norm(v))));
+  const hi=h<0?0:h;setData(aoa[hi].map((c,k)=>c||`Col ${k+1}`),aoa.slice(hi+1),src);
+}
+$('#pick').onclick=()=>$('#file').click();
+$('#file').onchange=e=>{const f=e.target.files[0];if(!f)return;msg('Leyendo archivo…');
+  const rd=new FileReader();
+  rd.onload=()=>{try{
+    if(typeof XLSX==='undefined')throw new Error('lib');
+    const wb=XLSX.read(new Uint8Array(rd.result),{type:'array',raw:false,cellDates:false});
+    const ws=wb.Sheets[wb.SheetNames[0]];
+    fromAOA(XLSX.utils.sheet_to_json(ws,{header:1,defval:'',raw:false,dateNF:'dd-mm-yyyy'}),f.name);
+  }catch(err){msg('No pude leer el archivo. Prueba guardándolo como CSV o pegando las filas abajo.')}
+  e.target.value=''};
+  rd.readAsArrayBuffer(f)};
+$('#usep').onclick=()=>{const t=$('#paste').value.trim();if(!t){msg('Primero pega las filas.');return}
+  const sep=t.includes('\t')?'\t':(t.includes(';')?';':',');
+  fromAOA(t.split(/\r?\n/).map(l=>l.split(sep)),'Datos pegados');$('#paste').value=''};
+$('#clear').onclick=()=>{$('#conf').style.display='flex'};
+$('#no').onclick=()=>{$('#conf').style.display='none'};
+$('#yes').onclick=()=>{try{localStorage.removeItem(KEY)}catch(e){}D=DEMO;build();$('#conf').style.display='none';msg('Datos borrados.')};
+$('#chips').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;est=b.dataset.e;
+  for(const c of document.querySelectorAll('.chip'))c.setAttribute('aria-pressed',c===b);run()};
+$('#d1').onchange=run;$('#cm').onchange=run;$('#d2').onchange=run;
+$('#dx').onclick=()=>{$('#cm').value='';$('#d1').value='';$('#d2').value='';est='';
+  for(const c of document.querySelectorAll('.chip'))c.setAttribute('aria-pressed',c.dataset.e==='');run()};
+$('#res').onclick=async e=>{const b=e.target.closest('.cp');if(!b)return;const r=D.rows[+b.dataset.i];
+  const txt=[ci.o,ci.n,ci.r,ci.t,ci.d,ci.c,ci.e,ci.f].map(k=>val(r,k)).filter(Boolean).join('\t');
+  let ok=false;
+  try{const ta=document.createElement('textarea');ta.value=txt;ta.setAttribute('readonly','');ta.style.cssText='position:fixed;top:0;left:0;opacity:0';document.body.appendChild(ta);ta.select();ta.setSelectionRange(0,txt.length);ok=document.execCommand('copy');ta.remove()}catch(err){}
+  if(!ok){try{await navigator.clipboard.writeText(txt);ok=true}catch(err){}}
+  b.textContent=ok?'Copiado':'No se pudo';
+  setTimeout(()=>b.textContent='Copiar',1500)};
+let tm;$('#q').oninput=()=>{clearTimeout(tm);tm=setTimeout(run,120)};
+try{const s=localStorage.getItem(KEY);if(s){const p=JSON.parse(s);if(p&&p.rows&&p.cols)D=p}}catch(e){}
+build();
+}
+</script>
+</body>
+</html>
